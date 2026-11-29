@@ -310,10 +310,9 @@ export class AgyBridge {
     args: Record<string, unknown>,
   ): McpSessionEntry {
     const trimmedMcpId = mcpSessionId?.trim();
-    // Stateless fallback: if caller omitted Mcp-Session-Id, route manage_task by TaskId prefix
+    // Explicit task IDs retain access across MCP reconnects; task lists remain session-scoped.
     if (
-      !trimmedMcpId
-      && toolName === "manage_task"
+      toolName === "manage_task"
       && typeof args.TaskId === "string"
       && args.TaskId.includes("/")
     ) {

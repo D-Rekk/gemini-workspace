@@ -36,7 +36,8 @@ Most local coding MCP servers (`Desktop Commander`, `DevSpace`, `Filesystem MCP`
   - Non-daemon `run_command` calls automatically hold on the server for up to **45s**—commands under 45s finish in **one round trip**.
   - Commands exceeding 45s return a `TaskId`; each `manage_task(Action: "status")` call holds up to another **45s** until completion, preserving the real exit code and output.
 - **Built for Gemini Task Multi-Subagent Concurrency**
-  - Issues soft `Mcp-Session-Id` headers on `initialize` (`1 Gemini Subagent ↔ 1 isolated task/notice queue`), executes commands across subagents truly in parallel, and never `404`s stale sessions across local server restarts.
+  - Issues soft `Mcp-Session-Id` headers on `initialize`, executes commands across subagents in parallel, and never `404`s stale sessions across local server restarts. Task lists and notices remain session-scoped.
+  - Explicit full task IDs work across MCP reconnects for `status`, `send_input`, and `kill`. Any authenticated client that knows a task ID can use it across sessions; this is not a conversation-level authorization boundary.
 - **Code Mode (`execute` / `poll_execution` / `cancel_execution`)**
   - Run an async JavaScript snippet on your machine calling `tools.read_file`, `tools.edit_file`, `tools.run_command` in loops or `Promise.all`—collapsing 20+ operations into a **single Gemini tool call**.
 - **Automatic Local Skills Injection**

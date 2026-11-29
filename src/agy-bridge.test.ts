@@ -333,8 +333,8 @@ test(
     const listBText = (listBRes.content as Array<{ text?: string }>)[0]?.text ?? "";
     assert.equal(listBText.includes(taskId), false, "Sub Agent B must not see Sub Agent A's task");
 
-    // Sub Agent A calls manage_task(status) which holds until the 7.5s command completes
-    const statusRes = await subAgentA.callTool({
+    // A new MCP session can retrieve the result using the explicit task ID.
+    const statusRes = await subAgentB.callTool({
       name: "manage_task",
       arguments: { Action: "status", TaskId: taskId },
     });
@@ -587,7 +587,7 @@ test("deterministic agy 1.5.10 parity contracts: validation, read_file paginatio
   const savedFull = await readFile(new URL(`file://${fileUrlMatch[1]}`), "utf8");
   assert.ok(savedFull.length > 15_000);
 
-  // 7. manage_task: interactive send_input + hard process-group kill + cross-session isolation
+  // 7. manage_task: reconnect routing, session-scoped listing, and process-group kill
   const bgInteractive = await bridge.callTool("s1", "run_command", {
     CommandLine: "python3 -u -c 'import sys; line = sys.stdin.readline().strip(); print(\"ECHO:\" + line)'",
     WaitMsBeforeAsync: 500,
@@ -596,22 +596,25 @@ test("deterministic agy 1.5.10 parity contracts: validation, read_file paginatio
   });
   const interactiveId = (bgInteractive.content[0] as { text: string }).text.match(/task id: (\S+)/)![1]!;
 
-  // Cross-session isolation check
-  const wrongSessionRes = await bridge.callTool("s2", "manage_task", {
-    Action: "status",
-    TaskId: interactiveId,
-  });
-  assert.equal(wrongSessionRes.isError, true);
-  assert.match((wrongSessionRes.content[0] as { text: string }).text, /belongs to a different conversation/);
+  const otherSessionList = await bridge.callTool("s2", "manage_task", { Action: "list" });
+  const listContent = otherSessionList.content[0];
+  assert.equal(listContent?.type, "text");
+  assert.match(listContent.text, /No background tasks/);
 
-  const sendRes = await bridge.callTool("s1", "manage_task", {
+  const unknownTask = await bridge.callTool("s2", "manage_task", {
+    Action: "status",
+    TaskId: "00000000-0000-4000-8000-000000000000/task-2",
+  });
+  assert.equal(unknownTask.isError, true);
+
+  const sendRes = await bridge.callTool("s2", "manage_task", {
     Action: "send_input",
     TaskId: interactiveId,
     Input: "hello_pty\n",
   });
   assert.match((sendRes.content[0] as { text: string }).text, /Input sent to task/);
 
-  const interactiveDone = await bridge.callTool("s1", "manage_task", {
+  const interactiveDone = await bridge.callTool("s2", "manage_task", {
     Action: "status",
     TaskId: interactiveId,
   });
@@ -629,7 +632,7 @@ test("deterministic agy 1.5.10 parity contracts: validation, read_file paginatio
   const childPid = Number((await readFile(pidFile, "utf8")).trim());
   assert.ok(childPid > 1);
 
-  const killRes = await bridge.callTool("s1", "manage_task", {
+  const killRes = await bridge.callTool("s2", "manage_task", {
     Action: "kill",
     TaskId: treeTaskId,
   });
